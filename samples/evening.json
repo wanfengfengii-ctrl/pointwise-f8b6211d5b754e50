@@ -1,0 +1,16 @@
+{
+  "tracks": ["M1", "M2", "G"],
+  "blocks": [
+    {"source_id": "host-one", "track": "M1", "first_beat": 1, "samples": [60]},
+    {"source_id": "host-two", "track": "M2", "first_beat": 1, "samples": [20]},
+    {"source_id": "guest-line", "track": "G", "first_beat": 1, "samples": [30, 60, -91]}
+  ],
+  "revision": {
+    "arrangement_id": "evening", "revision_id": "evening-r1",
+    "first_beat": 1, "last_beat": 3, "tracks": ["M1", "M2", "G"],
+    "mutes": [
+      {"track": "M1", "first_beat": 2, "last_beat": 3},
+      {"track": "M2", "first_beat": 2, "last_beat": 3}
+    ]
+  }
+}
