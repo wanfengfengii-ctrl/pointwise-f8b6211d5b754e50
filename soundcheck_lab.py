@@ -169,6 +169,43 @@ def lab(root=None):
         yield Lab(root, cleanup)
 
 
+@contextmanager
+def direct_room(root=None):
+    """Two station subprocesses wired directly to each other, without relays."""
+    import socket
+
+    with ExitStack() as cleanup:
+        if root is None:
+            root = Path(cleanup.enter_context(TemporaryDirectory(prefix="station-room-")))
+        root.mkdir(parents=True, exist_ok=True)
+        program = RunningService(serve_program(root / "program.sqlite"))
+        cleanup.callback(program.stop)
+        holders = []
+        ports = {}
+        for side in SIDES:
+            sock = socket.socket()
+            sock.bind(("127.0.0.1", 0))
+            holders.append(sock)
+            ports[side] = sock.getsockname()[1]
+        for sock in holders:
+            sock.close()
+        urls = {}
+        for side in SIDES:
+            peer = SIDES[1 - SIDES.index(side)]
+            env = dict(os.environ,
+                       STATION_SOUNDCHECK_PEER_URL=f"http://127.0.0.1:{ports[peer]}")
+            argv = [sys.executable, "-B", "-m", "station", side, "--database",
+                    str(root / f"{side}.sqlite"), "--program-url", program.url,
+                    "--port", str(ports[side])]
+            process = subprocess.Popen(argv, stdout=subprocess.PIPE, env=env)
+            cleanup.callback(stop_process, process)
+            require(select.select([process.stdout], [], [], 8)[0], f"{side} startup timed out")
+            url = process.stdout.readline().decode("ascii").strip()
+            require(url.startswith("http://127.0.0.1:"), f"{side} startup output: {url!r}")
+            urls[side] = url
+        yield urls
+
+
 def permit(station, side, name, target, expected=200):
     return station.call(side, PERMITS, dict(request_id=name, target=target), expected=expected)
 

@@ -1,3 +1,5 @@
+import os
+
 from station.db import Problem, beat_number, identifier, load_number, open_database, transaction
 from station.http import JsonHandler, StationServer
 from station.monitor.load import init_monitor_loads, load_monitor_beat
@@ -5,10 +7,14 @@ from station.monitor.playback import play_monitor_beat
 from station.monitor.receipts import init_monitor_receipts, list_monitor_receipts
 from station.monitor.seats import init_monitor_seats, open_monitor_seat, read_monitor_seat, read_monitor_state
 from station.program.service import ProgramClient
+from station.soundcheck.service import SoundcheckPeer, StationConfig, soundcheck_dispatch
+from station.soundcheck.store import init_soundcheck
 
 
 class MonitorHTTPHandler(JsonHandler):
     def dispatch(self, method, parts, body):
+        if parts and parts[0] == 'soundcheck':
+            return soundcheck_dispatch(self, method, parts, body)
         with open_database(self.server.database) as connection:
             match (method, *parts):
                 case ('POST', 'monitor-seats'):
@@ -42,9 +48,11 @@ def init_monitor_database(database):
         init_monitor_seats(connection)
         init_monitor_loads(connection)
         init_monitor_receipts(connection)
+        init_soundcheck(connection)
 
 
 def serve_monitor(database, program_url, port=0, *, handler=MonitorHTTPHandler):
     program = ProgramClient(program_url)
+    peer = SoundcheckPeer(os.environ.get('STATION_SOUNDCHECK_PEER_URL'))
     init_monitor_database(database)
-    return StationServer(port, handler, database, program)
+    return StationServer(port, handler, database, StationConfig(program, peer))

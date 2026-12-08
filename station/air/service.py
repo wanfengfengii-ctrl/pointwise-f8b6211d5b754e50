@@ -1,3 +1,5 @@
+import os
+
 from station.air.load import init_air_loads, load_air_run, read_air_run
 from station.air.playback import play_air_beat
 from station.air.position import init_air_positions, read_air_position
@@ -5,10 +7,14 @@ from station.air.receipts import init_air_receipts, list_air_receipts
 from station.db import Problem, beat_number, identifier, open_database, transaction
 from station.http import JsonHandler, StationServer
 from station.program.service import ProgramClient
+from station.soundcheck.service import SoundcheckPeer, StationConfig, soundcheck_dispatch
+from station.soundcheck.store import init_soundcheck
 
 
 class AirHTTPHandler(JsonHandler):
     def dispatch(self, method, parts, body):
+        if parts and parts[0] == 'soundcheck':
+            return soundcheck_dispatch(self, method, parts, body)
         with open_database(self.server.database) as connection:
             match (method, *parts):
                 case ('POST', 'air-loads'):
@@ -38,9 +44,11 @@ def init_air_database(database):
         init_air_loads(connection)
         init_air_positions(connection)
         init_air_receipts(connection)
+        init_soundcheck(connection)
 
 
 def serve_air(database, program_url, port=0):
     program = ProgramClient(program_url)
+    peer = SoundcheckPeer(os.environ.get('STATION_SOUNDCHECK_PEER_URL'))
     init_air_database(database)
-    return StationServer(port, AirHTTPHandler, database, program)
+    return StationServer(port, AirHTTPHandler, database, StationConfig(program, peer))

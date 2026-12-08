@@ -43,7 +43,10 @@ class JsonHandler(BaseHTTPRequestHandler):
             self.log_error('SQLite: %s', error)
             self.send_json(503, {'error': 'ledger_unavailable'})
         else:
-            self.send_json(200, result)
+            if isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], int):
+                self.send_json(result[0], result[1])
+            else:
+                self.send_json(200, result)
 
     def read_json(self):
         try:
@@ -80,7 +83,8 @@ def request_json(base_url, path, body=None):
                           headers={'Content-Type': 'application/json'}, method='POST')
     try:
         with urlopen(request, timeout=5) as response:
-            return json.load(response)
+            status = response.status
+            payload = json.load(response)
     except HTTPError as error:
         with error:
             try:
@@ -93,3 +97,9 @@ def request_json(base_url, path, body=None):
         raise Problem(503, 'service_unavailable') from error
     except ValueError as error:
         raise Problem(502, 'invalid_service_response') from error
+    if status != 200:
+        # Non-error statuses such as 202 still carry an error object in this API.
+        code = payload.pop('error') if isinstance(payload, dict) and 'error' in payload else 'service_unavailable'
+        details = payload if isinstance(payload, dict) else {}
+        raise Problem(status, code, **details)
+    return payload
